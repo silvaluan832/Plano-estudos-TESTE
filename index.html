@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Plano de Medicina</title>
+<meta name="claude:search" content="Plataforma de estudos para vestibular de medicina. A pessoa responde um questionário e recebe um cronograma semanal editável, com timer, planner, erros, simulados e leituras.">
+<style>
+:root{--bg:#eef5f3;--c:#fff;--t:#16302b;--m:#5a706b;--a:#0f766e;--l:#cfe0db;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f1b19;--c:#182825;--t:#e4f1ed;--m:#9bb3ad;--a:#4fd1c0;--l:#2d423e;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0f1b19;--c:#182825;--t:#e4f1ed;--m:#9bb3ad;--a:#4fd1c0;--l:#2d423e;color-scheme:dark}
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--t);font:16px/1.45 system-ui,sans-serif}main,header{max-width:1000px;margin:auto;padding:12px}
+h1{font:700 1.5rem Georgia,serif;margin:0}h2,h3{margin:14px 0 6px;font-size:1.05rem}
+nav{display:flex;gap:6px;overflow-x:auto;padding:8px 0}
+button,input,select,textarea{font:inherit;color:var(--t);background:var(--c);border:1px solid var(--l);border-radius:8px;padding:7px 10px}
+button{cursor:pointer;white-space:nowrap}.on{background:var(--a);color:var(--bg)}
+input:not([type=checkbox]),select,textarea{width:100%}label{display:block;margin:10px 0 3px}label.i{display:inline-block;margin-right:10px}
+.k{background:var(--c);border:1px solid var(--l);border-left:6px solid var(--k,var(--a));border-radius:10px;padding:10px;margin:8px 0;overflow-wrap:anywhere}
+.done{opacity:.45;text-decoration:line-through}small,.m{color:var(--m)}.m{text-align:center;font-size:.85rem}
+progress{width:100%;accent-color:var(--a)}.r{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
+.g{display:grid;grid-template-columns:repeat(7,150px);gap:6px;overflow-x:auto;font-size:.8rem;align-items:start}.g .k{padding:6px;margin:4px 0}
+dialog{background:var(--bg);color:var(--t);border:1px solid var(--l);border-radius:12px;width:min(94vw,480px)}
+</style></head><body><header id="h"></header><main id="v"></main><dialog id="d"></dialog>
+<script>
+const D=['seg','ter','qua','qui','sex','sáb','dom'],COR=['#0f766e','#c2410c','#7c3aed','#2563eb','#be185d','#65a30d','#b45309','#0891b2','#dc2626','#4f46e5'];
+const TIPOS=['aula','exercícios','revisão ativa','mini-simulado','simulado','leitura'];
+let S,aba='Hoje',sem=1,dia=(new Date().getDay()+6)%7;
+try{S=JSON.parse(localStorage.plano)}catch(e){}
+const save=()=>{try{localStorage.plano=JSON.stringify(S)}catch(e){}};
+const $=i=>document.getElementById(i),E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const min=h=>{let[a,b]=String(h||'0').split(':');return +a*60+ +(b||0)},hm=m=>String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+const iso=d=>d.toLocaleDateString('sv'),dt=s=>new Date(s+'T12:00'),add=(d,n)=>{d=new Date(d);d.setDate(d.getDate()+n);return d};
+const mat=i=>S.mat.find(m=>m.id==i)||{nome:'Geral',cor:'#64748b'},uid=()=>Math.random().toString(36).slice(2,8);
+const seg=w=>{let s=dt(S.q.inicio);return add(s,-((s.getDay()+6)%7)+(w-1)*7)};
+const semAtual=()=>Math.min(+S.q.semanas,Math.max(1,Math.floor((new Date()-seg(1))/6048e5)+1));
+const blocos=(w,d)=>S.bl.filter(b=>(!b.pares||w%2==0)&&(d==null||b.d==d)).sort((a,b)=>a.d-b.d||a.ini-b.ini);
+const feito=(w,b)=>S.done[w+':'+b.id],pct=(w,l)=>l.length?Math.round(100*l.filter(b=>feito(w,b)).length/l.length):0;
+const bar=(n,p)=>`<div>${E(n)} <small>${p}%</small><progress max=100 value=${p}></progress></div>`;
+
+// formulário genérico
+function form(t,campos,o,ok){const d=$('d');d.innerHTML=`<h3>${t}</h3>`+campos.map(([k,l,tp,op])=>`<label>${l}</label>`+(op?`<select id="f_${k}">${op.map(x=>{let[v,n]=Array.isArray(x)?x:[x,x];return`<option value="${E(v)}" ${o[k]==v?'selected':''}>${E(n)}</option>`}).join('')}</select>`:tp=='area'?`<textarea id="f_${k}">${E(o[k])}</textarea>`:`<input id="f_${k}" type="${tp||'text'}" value="${E(o[k])}">`)).join('')+`<div class=r><button id=ok class=on>Salvar</button><button onclick="d.close()">Cancelar</button></div>`;
+$('ok').onclick=()=>{campos.forEach(([k])=>o[k]=$('f_'+k).value);ok(o);d.close();save();draw()};d.showModal()}
+const F={
+mat:[['nome','Matéria'],['nota','Nota (0 a 10)','number'],['teme','Teme?','',['não','sim']],['peso','Peso na prova (1 a 3)','',[1,2,3]],['cor','Cor','color']],
+lem:[['nome','Lembrete'],['d','Dia','',D.map((n,i)=>[i,n])],['hora','Período ou horário']],
+plan:[['data','Data','date'],['q','Questões feitas','number'],['cont','Conteúdo estudado','area'],['min','Tempo (min)','number'],['pausas','Pausas','number'],['rev','Revisão ativa: o quê e como','area']],
+sim:[['data','Data','date'],['nome','Prova oficial (nome e ano)'],['ac','Acertos','number'],['tot','Total','number'],['onde','Onde mais errei','area']],
+err:[['mat','Matéria e assunto'],['origem','Origem'],['data','Data','date'],['res','Resumo (1 ou 2 linhas)','area'],['certa','Resposta certa e caminho','area'],['porque','Por que errei','area'],['tipo','Tipo','',['conceito','conta','interpretação','chute','tempo']],['dicas','Dicas (comece com verbo)','area']],
+lei:[['nome','Título'],['autor','Autor e época'],['vest','Vestibular']],
+foco:[['nome','Regra','area']],pausa:[['nome','Pausa'],['txt','O que fazer','area']]};
+function ed(l,id){const o=S[l].find(x=>x.id==id);form(o?'Editar':'Adicionar',F[l],o?o:{id:uid(),data:iso(new Date()),cor:COR[S.mat.length%10],nota:5,peso:2,d:0},x=>o||S[l].push(x))}
+function del(el,l,id){if(!el.dataset.c){el.dataset.c=1;el.textContent='Confirmar?';return}S[l]=S[l].filter(x=>x.id!=id);save();draw()}
+const acts=(l,id)=>`<div class=r><button onclick="ed('${l}','${id}')">Editar</button><button onclick="del(this,'${l}','${id}')">Apagar</button></div>`;
+const novo=(l,t)=>`<button class=on onclick="ed('${l}')">+ ${t}</button>`;
+function edB(id,dup){let o=S.bl.find(x=>x.id==id);if(dup){S.bl.push({...o,id:uid()});save();return draw()}
+let c=o?{...o}:{id:uid(),d:dia,dur:40,tipo:'aula'};c.h=hm(c.ini||480);c.p=c.pares?'sim':'não';
+form('Bloco',[['d','Dia','',D.map((n,i)=>[i,n])],['h','Início','time'],['dur','Minutos','number'],['mat','Matéria','',S.mat.map(m=>[m.id,m.nome])],['assunto','Assunto'],['tipo','Tipo','',TIPOS],['material','Material (texto ou link)'],['p','Só em semanas pares','',['não','sim']]],c,x=>{Object.assign(x,{d:+x.d,ini:min(x.h),dur:+x.dur,pares:x.p=='sim'});o?Object.assign(o,x):S.bl.push(x)})}
+
+// questionário e plano
+const Q=[['nome','1. Seu nome'],['prova','Prova(s)'],['data','Data da prova','date'],['inicio','2. Início do cronograma','date'],['semanas','Quantas semanas','number'],['horas','3. Horas de estudo por dia','number'],['hora','Hora de começar','time'],['fixos','4. Compromissos fixos, um por linha (ex.: seg 14:00-16:00 academia)','area'],['almoco','Horário do almoço','time'],['materias','5. Matérias, uma por linha: nome nota (use ! se teme). Ex.: Física 4 !','area'],['material','6. Material que já tem','area'],['passado','7. Simulados ou provas anteriores: como foi?','area'],['dific','8. Dificuldades de foco, sono ou rotina','area'],['obras','9. Leituras obrigatórias, uma por linha: título; autor/época; vestibular','area'],['lems','10. Lembretes, um por linha (ex.: qua noite mentoria)','area'],['simh','11. Horário do simulado','time']];
+const sug=['Matemática','Biologia','Química','Física','Português','Literatura','Redação','História','Geografia','Filosofia e Sociologia','Inglês'];
+function quiz(){$('h').innerHTML='<h1>Seu plano de medicina</h1><p>Para criar um plano personalizado, preciso que você responda:</p>';
+const chk=(n,t)=>`<label>${t}</label>`+D.map((d,i)=>`<label class=i><input type=checkbox name=${n} value=${i}> ${d}</label>`).join('');
+$('v').innerHTML=Q.map(([k,l,t])=>`<label>${l}</label>`+(t=='area'?`<textarea id=q_${k} rows=3></textarea>`:`<input id=q_${k} type=${t||'text'}>`)+(k=='materias'?'<button onclick="if(!q_materias.value)q_materias.value=sug.join(\'\\n\')">Sugerir matérias do Enem</button>':'')).join('')+`<label>Períodos em que rende mais</label>${['manhã','tarde','noite'].map((p,i)=>`<label class=i><input type=checkbox name=foco value=${i}> ${p}</label>`).join('')}${chk('livre','Dias livres')}<label>Dia do simulado</label><select id=q_simd><option value="">Escolha</option>${D.map((d,i)=>`<option value=${i}>${d}</option>`)}</select><label>Dia de leituras e planejamento</label><select id=q_leid><option value="">Escolha</option>${D.map((d,i)=>`<option value=${i}>${d}</option>`)}</select><p id=erro role=alert></p><button class=on onclick="gerar()">Gerar meu plano</button>`}
+const linhas=s=>s.split('\n').map(x=>x.trim()).filter(Boolean);
+const diaDe=s=>D.findIndex(d=>s.toLowerCase().replace('sab','sáb').startsWith(d));
+function gerar(){let q={};[...Q.map(x=>x[0]),'simd','leid'].forEach(k=>q[k]=$('q_'+k).value);
+const marc=n=>[...document.querySelectorAll(`[name=${n}]:checked`)].map(x=>+x.value);q.foco=marc('foco');q.livre=marc('livre');
+if(!q.nome||!q.inicio||!(q.semanas>0)||!(q.horas>0)||!q.hora||!linhas(q.materias).length)return $('erro').textContent='Preencha nome, início, semanas, horas, hora de começar e matérias.';
+S={q,done:{},plan:[],sim:[],err:[],foco:[],min:'',pausa:['Entre aulas','A cada 3 blocos','Almoço','Emergência'].map(n=>({id:uid(),nome:n,txt:''})),bl:[]};
+S.mat=linhas(q.materias).map((l,i)=>{let teme=l.includes('!'),m=l.replace('!','').trim().match(/^(.*?)[\s:=]*(\d+([.,]\d+)?)?$/);return{id:uid(),nome:m[1],nota:m[2]?parseFloat(m[2].replace(',','.')):5,teme:teme?'sim':'não',peso:2,cor:COR[i%10]}});
+S.lem=linhas(q.lems).map(l=>({id:uid(),d:Math.max(0,diaDe(l)),hora:'',nome:l}));
+S.lei=linhas(q.obras).map(l=>{let[nome,autor,vest]=l.split(';');return{id:uid(),nome,autor,vest}});
+const fx=linhas(q.fixos).map(l=>{let h=l.match(/(\d\d?)[:h](\d\d)?\D+(\d\d?)[:h]?(\d\d)?/);return h&&{d:diaDe(l),a:+h[1]*60+ +(h[2]||0),b:+h[3]*60+ +(h[4]||0)}}).filter(Boolean);
+const al=q.almoco?min(q.almoco):null,peso=m=>11-m.nota+(m.teme=='sim'?4:0),tot=S.mat.reduce((s,m)=>s+peso(m),0),cred={};
+const prox=()=>{S.mat.forEach(m=>cred[m.id]=(cred[m.id]||0)+peso(m));let m=S.mat.reduce((a,b)=>cred[b.id]>cred[a.id]?b:a);cred[m.id]-=tot;return m};
+for(let d=0;d<7;d++){if(q.livre.includes(d))continue;
+const busy=fx.filter(f=>f.d==d);if(al!=null)busy.push({a:al,b:al+60});
+if(q.simd!==''&&+q.simd==d){let ini=min(q.simh||q.hora);S.bl.push({id:uid(),d,ini,dur:270,tipo:'simulado',assunto:'Prova oficial anterior'});continue}
+let t=min(q.hora),slots=[],n=Math.floor(q.horas*60/40);
+while(slots.length<n&&t<=1400){let c=busy.find(f=>t<f.b&&t+40>f.a);if(c){t=c.b;continue}slots.push(t);t+=50}
+const bom=x=>!q.foco.length||q.foco.includes(x<720?0:x<1080?1:2);let aulas=[],k=0;
+slots.forEach((ini,i)=>{let tipo,m,fim=i==slots.length-1&&i>0;
+if(fim){tipo='mini-simulado';m=aulas[0]||prox()}
+else if(q.leid!==''&&+q.leid==d&&i==slots.length-2){tipo='leitura'}
+else if(i==slots.length-2&&i>1){tipo='revisão ativa';m=aulas[0]||prox()}
+else if(bom(ini)&&aulas.length<Math.ceil(n/2)){tipo='aula';m=prox();aulas.push(m)}
+else{tipo='exercícios';m=aulas.length?aulas[k++%aulas.length]:prox()}
+S.bl.push({id:uid(),d,ini,dur:40,tipo,mat:m?.id,assunto:fim?'10 questões de provas oficiais':tipo=='leitura'?'Leitura e planejamento':''})})}
+save();sem=semAtual();draw();scrollTo(0,0)}
+
+// telas
+function faixas(l,fn){let out='',fim;l.forEach(b=>{let g=b.ini-fim;if(g>=5){let a=min(S.q.almoco);out+=`<div class=m>${S.q.almoco&&a>=fim&&a<b.ini?'Pausa almoço '+hm(a)+'–'+hm(a+60):g<=15?'Pausa':'Intervalo livre'}</div>`}out+=fn(b);fim=b.ini+b.dur});return out}
+const lems=d=>S.lem.filter(x=>x.d==d).map(x=>`<div class=k style="--k:#eab308">🔔 ${E(x.nome)} ${E(x.hora)}${acts('lem',x.id)}</div>`).join('');
+const card=(w,b,full)=>`<div class="k ${feito(w,b)?'done':''}" style="--k:${mat(b.mat).cor}"><label class=i><input type=checkbox ${feito(w,b)?'checked':''} onchange="S.done['${w}:${b.id}']=this.checked;save();draw()"> <b>${hm(b.ini)} ${E(mat(b.mat).nome)}</b></label><br><small>${b.tipo}, ${b.dur} min${b.pares?', semanas pares':''}</small><div>${E(b.assunto)} ${/^https?:/.test(b.material)?`<a href="${E(b.material)}" target=_blank>Abrir material</a>`:E(b.material)}</div><div class=r><button onclick="edB('${b.id}')">Editar</button>${full?`<button onclick="edB('${b.id}',1)">Duplicar</button><button onclick="del(this,'bl','${b.id}')">Apagar</button>`:''}</div></div>`;
+let fim=0,resto=2400,pausa=0;
+setInterval(()=>{if(fim){resto=Math.round((fim-Date.now())/1000);if(resto<=0){pausa^=1;resto=pausa?600:2400;fim=Date.now()+resto*1000;navigator.vibrate?.(500)}}if($('tm'))$('tm').textContent=(pausa?'Pausa ':'Foco ')+hm(resto)},500);
+const tecnica=n=>/mat|fís|quím/i.test(n)?'Resolva antes de ver a resolução, desenhe esquemas e use flashcards de fórmulas. Revise em 1, 7 e 30 dias.':'Feche o material e explique em voz alta, faça mapa mental e flashcards. Revise em 1, 7 e 30 dias.';
+const V={
+Hoje(){const w=semAtual(),d=(new Date().getDay()+6)%7,l=blocos(w,d);return`<h2>${new Date().toLocaleDateString('pt-BR',{dateStyle:'full'})}</h2><div class=k><b id=tm>Foco 40:00</b><div class=r><button onclick="fim=Date.now()+resto*1000">Iniciar</button><button onclick="fim=0">Pausar</button><button onclick="fim=pausa=0;resto=2400">Zerar</button></div>Primeiro passo de 2 minutos: abra a aula e anote o título.<label>Mínimo para um dia ruim</label><textarea onchange="S.min=this.value;save()">${E(S.min)}</textarea></div>${lems(d)}${iso(new Date())<S.q.inicio?'<p>Seu cronograma ainda não começou.</p>':faixas(l,b=>card(w,b))||'<p>Dia livre. Descanse.</p>'}`},
+Semana(){const w=sem,n=+S.q.semanas,l=blocos(w,dia);return`<div class=r><button onclick="sem=Math.max(1,sem-1);draw()">Anterior</button><b>Semana ${w}: ${pct(w,blocos(w))}%</b><button onclick="sem=Math.min(${n},sem+1);draw()">Próxima</button></div><p>Fase: <b>${w<=n/3?'base':w<=2*n/3?'aprofundamento':'ritmo de prova'}</b> (base, aprofundamento, ritmo de prova)</p><label>Data de início</label><input type=date value="${S.q.inicio}" onchange="if(this.value){S.q.inicio=this.value;save();draw()}"><nav>${D.map((x,i)=>`<button class="${i==dia?'on':''}" onclick="dia=${i};draw()">${x} ${add(seg(w),i).getDate()}<br>${pct(w,blocos(w,i))}%</button>`).join('')}</nav>${lems(dia)}${l.map(b=>card(w,b,1)).join('')||'<p>Sem blocos neste dia.</p>'}<button class=on onclick="edB()">+ Bloco</button> ${novo('lem','Lembrete')}<h3>Por matéria</h3>${S.mat.map(m=>bar(m.nome,pct(w,blocos(w).filter(b=>b.mat==m.id)))).join('')}`},
+Cronograma(){const h=id=>blocos(sem).filter(b=>b.mat==id).reduce((s,b)=>s+b.dur,0)/60;return`<div class=g>${D.map((n,d)=>`<div><b>${n}</b>${lems(d)}${faixas(blocos(sem,d),b=>`<div class=k style="--k:${mat(b.mat).cor}">${hm(b.ini)} <b>${E(mat(b.mat).nome)}</b><br>${b.tipo}, ${b.dur} min</div>`)||'<p class=m>dia livre</p>'}</div>`).join('')}</div><h3>Legenda e horas na semana ${sem}</h3>${S.mat.map(m=>`<div class=k style="--k:${m.cor}">${E(m.nome)}: ${h(m.id).toFixed(1)} h<progress max=${Math.max(1,...S.mat.map(x=>h(x.id)))} value=${h(m.id)}></progress></div>`).join('')}`},
+Matérias(){const w=semAtual();return novo('mat','Matéria')+S.mat.map(m=>{let s=10-m.nota+(m.teme=='sim'?3:0)+ +m.peso,l=blocos(w).filter(b=>b.mat==m.id);return`<div class=k style="--k:${m.cor}"><b>${E(m.nome)}</b><br>Prioridade ${s>=9?'Alta ✅ exige mais foco':s>=6?'Média':'Baixa'}<br>Nota ${m.nota}, ${(l.reduce((a,b)=>a+b.dur,0)/60).toFixed(1)} h/semana, ${pct(w,l)}% feito<p>${tecnica(m.nome)}</p>${[...new Set(l.map(b=>b.assunto).filter(Boolean))].map(a=>`<small>${E(a)}: ${l.filter(b=>b.assunto==a).reduce((t,b)=>t+b.dur,0)} min</small><br>`).join('')}<label>Como vou estudar</label><textarea onchange="mat('${m.id}').como=this.value;save()">${E(m.como)}</textarea>${acts('mat',m.id)}</div>`}).join('')},
+Planner(){const u=S.plan.filter(p=>p.data>iso(add(new Date(),-7))),s=k=>u.reduce((a,p)=>a+ +p[k],0);return`<p>Últimos 7 dias: ${s('q')} questões, ${(s('min')/60).toFixed(1)} h, ${s('pausas')} pausas</p>${novo('plan','Dia')} <button onclick="resumo()">Gerar resumo</button><textarea id=res rows=8 hidden></textarea>${S.plan.map(p=>`<div class=k><b>${E(p.data)}</b>: ${E(p.q)} questões, ${E(p.min)} min, ${E(p.pausas)} pausas<br>${E(p.cont)}<br><small>${E(p.rev)}</small>${acts('plan',p.id)}</div>`).join('')}`},
+Simulados(){return`<p>Use só provas oficiais anteriores (Inep, Fuvest, Unicamp, Unesp).</p>${novo('sim','Resultado')}`+S.sim.sort((a,b)=>a.data.localeCompare(b.data)).map(x=>`<div class=k>${bar(x.data+' '+x.nome,x.tot>0?Math.round(100*x.ac/x.tot):0)}<small>Errei mais: ${E(x.onde)}</small>${acts('sim',x.id)}</div>`).join('')},
+Foco(){return`<h2>Regras</h2><ol>${S.foco.map((r,i)=>`<li>${E(r.nome)}<div class=r><button onclick="mover(${i})">Subir</button></div>${acts('foco',r.id)}</li>`).join('')}</ol>${novo('foco','Adicionar regra')}<h2>Pausas</h2>${S.pausa.map(p=>`<div class=k><b>${E(p.nome)}</b><br>${E(p.txt)}${acts('pausa',p.id)}</div>`).join('')}${novo('pausa','Pausa')}`},
+Erros(){return`<details class=k><summary>Como usar o caderno de erros</summary><p>Anote só questões erradas ou chutadas, no mesmo dia, no máximo 5 por bloco.</p><p><b>8 campos:</b> matéria e assunto; data e origem; resumo sem copiar o enunciado; resposta certa e caminho, com suas palavras; motivo real do erro; tipo; 2 ou 3 dicas começando com verbo; revisar no sábado e 15 dias depois.</p><p>Use um marcador de uma só cor no assunto e na palavra-chave.</p><p><b>Exemplo:</b> Biologia, mitose. 10/03, lista da apostila. Fase em que as cromátides se separam. Anáfase: o fuso puxa cada uma para um polo. Errei por confundir com metáfase. Conceito. Desenhar as fases; associar anáfase a afastar. Sábado e em 15 dias.</p><p><b>Tipos</b><br>Conceito: não sabia a ideia. Ex.: confundir mitose e meiose. Reveja a aula.<br>Conta: erro de cálculo. Ex.: sinal trocado. Escreva cada passo.<br>Interpretação: leu errado. Ex.: ignorar “exceto”. Grife o comando.<br>Chute: não sabia resolver. Ex.: marcar no palpite. Estude a base.<br>Tempo: faltou tempo. Ex.: deixar em branco. Treine com relógio.</p><p><b>Quando:</b> após exercícios ou mini-simulado, na correção do simulado, na revisão semanal e numa revisão leve.</p><p><b>Revisão semanal:</b> cubra a resposta e refaça. 2 acertos em semanas diferentes tiram a questão. 3 erros: volte à aula. No mês, conte os tipos e priorize o maior.</p></details>${novo('err','Erro')}<p>${F.err[6][3].map(t=>t+': '+S.err.filter(e=>e.tipo==t).length).join(', ')}</p>${S.err.filter(e=>!(e.ok>=2)).map(e=>{let d=dt(e.data);return`<div class=k><b>${E(e.mat)}</b> (${E(e.tipo)})<br><small>${E(e.origem)}, revisar ${add(d,(6-d.getDay())%7).toLocaleDateString('pt-BR')} e ${add(d,15).toLocaleDateString('pt-BR')}</small><br>${E(e.res)}<details><summary>Ver resposta</summary>${E(e.certa)}<br>Errei porque: ${E(e.porque)}<br>${E(e.dicas)}</details><button onclick="acertei('${e.id}')">Acertei (${e.ok||0}/2)</button>${acts('err',e.id)}</div>`}).join('')}`},
+Leituras(){const l=S.lei,v=l.length&&l[Math.floor((semAtual()-1)/2)%l.length];return`<div class=k><b>Ficha de leitura:</b> autoria e época, enredo em 5 linhas, personagens, temas, 3 trechos com página e uma frase ligando a obra a um tema de redação.</div>${bar('Lidas',l.length?Math.round(100*l.filter(x=>x.lido).length/l.length):0)}<p>Leitura da vez: <b>${E(v?v.nome:'cadastre uma obra')}</b></p>${novo('lei','Obra')}${l.map(x=>`<div class=k><b>${E(x.nome)}</b><br><small>${E(x.autor)} ${E(x.vest)}</small><br>${[['lido','Lido'],['ficha','Ficha feita']].map(([k,n])=>`<label class=i><input type=checkbox ${x[k]?'checked':''} onchange="S.lei.find(o=>o.id=='${x.id}').${k}=this.checked;save();draw()"> ${n}</label>`).join('')}${acts('lei',x.id)}</div>`).join('')}`}};
+function mover(i){if(i){[S.foco[i-1],S.foco[i]]=[S.foco[i],S.foco[i-1]];save();draw()}}
+function acertei(id){const e=S.err.find(x=>x.id==id),w=iso(add(new Date(),-((new Date().getDay()+6)%7)));if(e.sw!=w){e.sw=w;e.ok=(e.ok||0)+1;save();draw()}}
+function resumo(){const w=semAtual(),h=iso(new Date()),p=S.plan.filter(x=>x.data==h),j=k=>p.map(x=>x[k]).join('; ')||'-',t=$('res');
+t.value=`Data: ${h}\nQuestões: ${j('q')}\nConteúdo: ${j('cont')}\nTempo (min): ${j('min')}\nPausas: ${j('pausas')}\nRevisão ativa: ${j('rev')}\nSemana: ${pct(w,blocos(w))}%\nPendentes: ${blocos(w).filter(b=>!feito(w,b)).map(b=>D[b.d]+' '+hm(b.ini)+' '+mat(b.mat).nome).join(', ')}`;t.hidden=false;t.select();navigator.clipboard?.writeText(t.value).catch(()=>{})}
+function draw(){const w=semAtual(),todos=[];for(let i=1;i<=S.q.semanas;i++)blocos(i).forEach(b=>todos.push(!!feito(i,b)));const n=todos.filter(Boolean).length;
+$('h').innerHTML=`<h1>Olá, ${E(S.q.nome)}</h1><small>${E(S.q.prova)} ${E(S.q.data)}</small><div>Semana ${w} · ${pct(w,blocos(w))}% cumprido. ${n} blocos concluídos. Total: ${todos.length?Math.round(100*n/todos.length):0}%</div><progress max=100 value=${pct(w,blocos(w))}></progress><nav>${Object.keys(V).map(a=>`<button class="${a==aba?'on':''}" onclick="aba='${a}';draw()">${a}</button>`).join('')}</nav>`;$('v').innerHTML=V[aba]()}
+if(S){sem=semAtual();draw()}else quiz();
+</script></body></html>
